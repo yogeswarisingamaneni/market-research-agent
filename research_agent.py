@@ -5,46 +5,40 @@ from huggingface_hub import InferenceClient
 from dotenv import load_dotenv
 import os
 
-# Load environment variables
 load_dotenv()
 
-# Initialize Hugging Face client
 client = InferenceClient(
     api_key=os.getenv("HF_TOKEN")
 )
 
-# Get user input
-company = input("What would you like to research? ")
 
-# Create multiple research queries
-queries = [
-    f"{company} competitors",
-    f"{company} market trends",
-    f"{company} opportunities"
-]
+def generate_report(company):
 
-# Store all search results
-all_results = []
+    queries = [
+        f"{company} competitors",
+        f"{company} market trends",
+        f"{company} opportunities"
+    ]
 
-# Perform searches
-for query in queries:
+    all_results = []
 
-    result = google_search(query)
+    for query in queries:
 
-    results = result["organic_results"][:3]
+        result = google_search(query)
 
-    for item in results:
+        results = result["organic_results"][:3]
 
-        item["search_type"] = query
+        for item in results:
 
-    all_results.extend(results)
+            item["search_type"] = query
 
-# Build context for LLM
-search_context = ""
+        all_results.extend(results)
 
-for item in all_results:
+    search_context = ""
 
-    search_context += f"""
+    for item in all_results:
+
+        search_context += f"""
 Source: {item['search_type']}
 
 Title: {item['title']}
@@ -53,8 +47,7 @@ Snippet: {item['snippet']}
 
 """
 
-# Create prompt
-prompt = f"""
+    prompt = f"""
 You are an expert market research analyst.
 
 Based on the search results below, create a professional market research report.
@@ -73,43 +66,34 @@ Search Results:
 {search_context}
 """
 
-# Send to LLM
-response = client.chat_completion(
-    model="Qwen/Qwen2.5-7B-Instruct",
-    messages=[
-        {
-            "role": "user",
-            "content": prompt
-        }
+    response = client.chat_completion(
+        model="Qwen/Qwen2.5-7B-Instruct",
+        messages=[
+            {
+                "role": "user",
+                "content": prompt
+            }
+        ]
+    )
+
+    report = response.choices[0].message.content
+
+    filename = company.replace(" ", "_") + "_report.txt"
+
+    with open(filename, "w", encoding="utf-8") as file:
+        file.write(report)
+
+    pdf_filename = company.replace(" ", "_") + "_report.pdf"
+
+    doc = SimpleDocTemplate(pdf_filename)
+
+    styles = getSampleStyleSheet()
+
+    content = [
+        Paragraph("Market Research Report", styles["Title"]),
+        Paragraph(report.replace("\n", "<br/>"), styles["BodyText"])
     ]
-)
 
+    doc.build(content)
 
-report = response.choices[0].message.content
-
-print("\n" + "=" * 60)
-print("MARKET RESEARCH REPORT")
-print("=" * 60 + "\n")
-
-print(report)
-
-filename = company.replace(" ", "_") + "_report.txt"
-with open(filename, "w", encoding="utf-8") as file:
-    file.write(report)
-
-print(f"\nReport saved successfully as {filename}")
-
-pdf_filename = company.replace(" ", "_") + "_report.pdf"
-
-doc = SimpleDocTemplate(pdf_filename)
-
-styles = getSampleStyleSheet()
-
-content = [
-    Paragraph("Market Research Report", styles["Title"]),
-    Paragraph(report.replace("\n", "<br/>"), styles["BodyText"])
-]
-
-doc.build(content)
-
-print(f"PDF report saved successfully as {pdf_filename}")
+    return report
